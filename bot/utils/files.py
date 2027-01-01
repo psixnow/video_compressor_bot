@@ -1,5 +1,9 @@
 from pathlib import Path
 
+VIDEO_DOC_EXTENSIONS = (
+    ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".3gp", ".mpeg", ".mpg",
+)
+
 
 def human_size(num_bytes: int) -> str:
     size = float(num_bytes)
@@ -14,3 +18,11 @@ def make_tmp_dir(base: str, user_id: int, file_id: str) -> Path:
     d = Path(base) / str(user_id) / file_id
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def is_video_document(document) -> bool:
+    mime = (document.mime_type or "").lower()
+    if mime.startswith("video/"):
+        return True
+    name = (document.file_name or "").lower()
+    return name.endswith(VIDEO_DOC_EXTENSIONS)
