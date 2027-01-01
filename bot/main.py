@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher
@@ -8,11 +9,27 @@ from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiohttp import web
 
 from bot.config import settings
 from bot.db.base import init_db, session_pool
 from bot.handlers import compress, extract_audio, premium, start
 from bot.middlewares.db import DbSessionMiddleware
+
+
+async def start_health_server() -> web.AppRunner:
+    port = int(os.environ.get("PORT", "10000"))
+
+    app = web.Application()
+    app.router.add_get("/", lambda _: web.Response(text="OK"))
+    app.router.add_get("/healthz", lambda _: web.Response(text="OK"))
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    logging.info("Health server started on 0.0.0.0:%s", port)
+    return runner
 
 
 async def main() -> None:
@@ -22,11 +39,10 @@ async def main() -> None:
     )
     Path(settings.tmp_dir).mkdir(parents=True, exist_ok=True)
 
-    # Подключаемся к БД и создаём таблицы
     await init_db()
 
-    # Сессия через локальный Bot API server (лимит до 2 ГБ)
-    # timeout=3600 нужен, чтобы большие видео не обрывались по таймауту
+    health_runner = await start_health_server()
+
     session = AiohttpSession(
         api=TelegramAPIServer.from_base(settings.local_api_url, is_local=True),
         timeout=3600,
@@ -51,6 +67,7 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         await bot.session.close()
+        await health_runner.cleanup()
 
 
 if __name__ == "__main__":
