@@ -1,0 +1,59 @@
+services:
+  # Локальный Telegram Bot API сервер (для обхода лимита 20 МБ)
+  - type: web
+    name: tg-bot-api
+    runtime: image
+    plan: free
+    image:
+      url: docker.io/aiogram/telegram-bot-api:latest
+    envVars:
+      - key: TELEGRAM_API_ID
+        sync: false          # значение введёшь в панели Render
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_LOCAL
+        value: "1"
+      - key: TELEGRAM_HTTP_PORT
+        value: "8081"
+      - key: TELEGRAM_HTTP_IP_ADDRESS
+        value: "0.0.0.0"
+    disk:
+      name: tg-bot-api-data
+      mountPath: /var/lib/telegram-bot-api
+      sizeGB: 1
+
+  # Сам бот
+  - type: worker
+    name: video-bot
+    runtime: python
+    plan: starter            # на free worker недоступен, starter = $7/мес
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: video-bot-db
+          property: connectionString
+      - key: LOCAL_API_URL
+        fromService:
+          type: web
+          name: tg-bot-api
+          property: hostport   # внутренний адрес вида tg-bot-api:8081
+      - key: MAX_DOWNLOAD_MB
+        value: "2000"
+      - key: MAX_UPLOAD_MB
+        value: "2000"
+      - key: FREE_DAILY_COMPRESSIONS
+        value: "3"
+      - key: FREE_DAILY_AUDIO
+        value: "3"
+      - key: TMP_DIR
+        value: /tmp/bot
+
+databases:
+  - name: video-bot-db
+    plan: free                 # бесплатно, но истекает через 30 дней
+    databaseName: videobot
+    user: bot
