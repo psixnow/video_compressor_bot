@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bot
+      POSTGRES_PASSWORD: bot
+      POSTGRES_DB: videobot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bot -d videobot"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  tg-bot-api:
+    image: aiogram/telegram-bot-api:latest
+    container_name: tg-bot-api
+    restart: unless-stopped
+    network_mode: "container:AmneziaWG-to-Proxy"
+    environment:
+      TELEGRAM_API_ID: "24900086"          # ← ЗАМЕНИ на свой api_id
+      TELEGRAM_API_HASH: "31f2cf42fa95530e049d825afaff6e1b6"    # ← ЗАМЕНИ на свой api_hash
+      TELEGRAM_LOCAL: "1"
+      TELEGRAM_HTTP_PORT: "8081"
+      TELEGRAM_HTTP_IP_ADDRESS: "0.0.0.0"
+    volumes:
+      - tg_data:/var/lib/telegram-bot-api
+
+volumes:
+  pgdata:
+  tg_data:
+  bot_tmp:
