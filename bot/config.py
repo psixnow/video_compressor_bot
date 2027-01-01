@@ -33,7 +33,6 @@ class Settings(BaseSettings):
         elif v.startswith("postgresql://"):
             v = "postgresql+asyncpg://" + v[len("postgresql://"):]
 
-        # asyncpg не принимает sslmode в DSN — убираем его из query
         if "?" in v:
             base, query = v.split("?", 1)
             params = [
@@ -42,6 +41,20 @@ class Settings(BaseSettings):
                 if k != "sslmode"
             ]
             v = base + ("?" + urlencode(params) if params else "")
+
+        return v
+
+    @field_validator("local_api_url", mode="before")
+    @classmethod
+    def normalize_local_api_url(cls, v: str) -> str:
+        if not isinstance(v, str):
+            return v
+
+        v = v.strip().rstrip("/")
+
+        # Render fromService hostport приходит без схемы, например "tg-bot-api-xxxx:10000"
+        if not v.startswith(("http://", "https://")):
+            v = "http://" + v
 
         return v
 
