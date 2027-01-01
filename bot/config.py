@@ -1,3 +1,5 @@
+from urllib.parse import parse_qsl, urlencode
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -5,7 +7,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        extra="ignore",  # игнорировать лишние переменные из .env
+        extra="ignore",
     )
 
     bot_token: str
@@ -18,9 +20,30 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://bot:bot@localhost:5432/videobot"
     free_daily_compressions: int = 3
     free_daily_audio: int = 3
-
-    # URL локального Bot API сервера
     local_api_url: str = "http://127.0.0.1:8081"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, v: str) -> str:
+        if not isinstance(v, str):
+            return v
+
+        if v.startswith("postgres://"):
+            v = "postgresql+asyncpg://" + v[len("postgres://"):]
+        elif v.startswith("postgresql://"):
+            v = "postgresql+asyncpg://" + v[len("postgresql://"):]
+
+        # asyncpg не принимает sslmode в DSN — убираем его из query
+        if "?" in v:
+            base, query = v.split("?", 1)
+            params = [
+                (k, val)
+                for k, val in parse_qsl(query, keep_blank_values=True)
+                if k != "sslmode"
+            ]
+            v = base + ("?" + urlencode(params) if params else "")
+
+        return v
 
 
 settings = Settings()
