@@ -7,11 +7,11 @@ from aiogram.types import CallbackQuery, FSInputFile, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import settings
-from bot.db.repo import get_or_create_user, increment_compressions, has_premium
+from bot.db.repo import get_or_create_user, has_premium, increment_compressions
 from bot.keyboards.menus import cancel_menu, target_size_menu
-from bot.services.limits import check_limit, limit_exceeded_text, format_left_text
+from bot.services.limits import check_limit, format_left_text, limit_exceeded_text
 from bot.services.video import FFmpegError, compress_to_size, probe_duration
-from bot.utils.files import human_size, make_tmp_dir
+from bot.utils.files import human_size, is_video_document, make_tmp_dir
 
 router = Router()
 
@@ -48,8 +48,8 @@ async def start_compress(
     await state.set_state(CompressSG.waiting_video)
     await callback.message.edit_text(
         "📹 <b>Пришли видео</b>\n\n"
-        "Отправь файл как <b>видео</b> (не как документ), "
-        "чтобы я мог его обработать.\n\n"
+        "Подойдёт: видео-сообщение, файл-документ (mp4/mov/mkv/webm/avi), "
+        "гифка или кружочек.\n\n"
         f"⚠️ Лимит: до {settings.max_download_mb} МБ.\n"
         f"🎁 Осталось бесплатных сжатий сегодня: <b>{left_text}</b>"
         f"{premium_line}",
@@ -58,37 +58,59 @@ async def start_compress(
     await callback.answer()
 
 
-@router.message(CompressSG.waiting_video, F.video)
+@router.message(
+    CompressSG.waiting_video,
+    F.video | F.video_note | F.animation | F.document,
+)
 async def got_video(message: Message, state: FSMContext) -> None:
-    video = message.video
-    if video.file_size and video.file_size > settings.max_download_mb * 1024 * 1024:
+    media = message.video or message.video_note or message.animation or message.document
+
+    if message.document and not is_video_document(message.document):
         await message.answer(
-            f"😕 Файл слишком большой: {human_size(video.file_size)}. "
+            "🤔 Этот документ не похож на видео.\n"
+            "Поддерживаются: mp4, mov, mkv, webm, avi, m4v, 3gp."
+        )
+        return
+
+    file_size = getattr(media, "file_size", 0) or 0
+    duration = getattr(media, "duration", 0) or 0
+
+    if file_size and file_size > settings.max_download_mb * 1024 * 1024:
+        await message.answer(
+            f"😕 Файл слишком большой: {human_size(file_size)}. "
             f"Пока принимаю до {settings.max_download_mb} МБ."
         )
         return
 
+    current_mb = file_size / (1024 * 1024) if file_size else None
+
+    if current_mb is not None and current_mb <= 2:
+        await state.clear()
+        await message.answer("Файл уже очень маленький — сжимать нечего 🙂")
+        return
+
     await state.update_data(
-        file_id=video.file_id,
-        file_size=video.file_size or 0,
-        duration=video.duration or 0,
-        width=video.width,
-        height=video.height,
+        file_id=media.file_id,
+        file_size=file_size,
+        duration=duration,
     )
     await state.set_state(CompressSG.waiting_size)
+
+    duration_line = f"{duration} сек" if duration else "определим после загрузки"
     await message.answer(
         "✅ Видео принято.\n"
-        f"📦 Размер: <b>{human_size(video.file_size or 0)}</b>\n"
-        f"⏱ Длительность: <b>{video.duration} сек</b>\n\n"
+        f"📦 Размер: <b>{human_size(file_size)}</b>\n"
+        f"⏱ Длительность: <b>{duration_line}</b>\n\n"
         "Выбери целевой размер 👇",
-        reply_markup=target_size_menu(),
+        reply_markup=target_size_menu(current_mb),
     )
 
 
 @router.message(CompressSG.waiting_video)
 async def wrong_type(message: Message) -> None:
     await message.answer(
-        "🤔 Это не видео. Пришли видео как <b>видео-сообщение</b> или файл-видео."
+        "🤔 Это не видео. Пришли видео-сообщение, файл-документ с видео, "
+        "гифку или кружочек."
     )
 
 
@@ -100,13 +122,12 @@ async def got_size(
 ) -> None:
     target_mb = int(callback.data.split(":")[1])
     data = await state.get_data()
-    current_mb = data["file_size"] / (1024 * 1024)
 
-    if target_mb >= current_mb:
-        await callback.answer(
-            "Файл уже меньше целевого размера 🙂", show_alert=True
-        )
-        return
+    if data["file_size"]:
+        current_mb = data["file_size"] / (1024 * 1024)
+        if target_mb >= current_mb:
+            await callback.answer("Файл уже меньше целевого размера 🙂", show_alert=True)
+            return
 
     await state.set_state(CompressSG.processing)
     await callback.message.edit_text(
@@ -125,27 +146,31 @@ async def got_size(
         duration = data["duration"] or await probe_duration(src)
         await compress_to_size(src, dst, target_mb, duration)
 
-        # Списываем лимит сразу после успешного сжатия
         user = await get_or_create_user(
             session, callback.from_user.id, callback.from_user.username
         )
-        # Премиум-пользователям не списываем дневной лимит
         if not has_premium(user):
             await increment_compressions(session, user)
 
         left_text = format_left_text(user, "compress")
 
         new_size = dst.stat().st_size
-        saved_pct = (1 - new_size / data["file_size"]) * 100
+        if data["file_size"]:
+            saved_pct = (1 - new_size / data["file_size"]) * 100
+            was_line = f"Было: {human_size(data['file_size'])}\n"
+            saved_line = f"Сжато на <b>{saved_pct:.0f}%</b>"
+        else:
+            was_line = ""
+            saved_line = ""
 
         await callback.message.edit_text("📤 Отправляю результат...")
         await callback.message.answer_video(
             FSInputFile(dst, filename="compressed.mp4"),
             caption=(
-                f"✅ <b>Готово!</b>\n"
-                f"Было: {human_size(data['file_size'])}\n"
+                "✅ <b>Готово!</b>\n"
+                f"{was_line}"
                 f"Стало: <b>{human_size(new_size)}</b>\n"
-                f"Сжато на <b>{saved_pct:.0f}%</b>"
+                f"{saved_line}"
             ),
         )
         await callback.message.edit_text(
