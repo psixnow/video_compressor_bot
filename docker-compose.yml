@@ -23,7 +23,7 @@ services:
     network_mode: "container:AmneziaWG-to-Proxy"
     environment:
       TELEGRAM_API_ID: "24900086"          # ← ЗАМЕНИ на свой api_id
-      TELEGRAM_API_HASH: "31f2cf42fa95530e049d825afaff6e1b6"    # ← ЗАМЕНИ на свой api_hash
+      TELEGRAM_API_HASH: "31f2cf42fa95530e049d825afaff6e1b"    # ← ЗАМЕНИ на свой api_hash
       TELEGRAM_LOCAL: "1"
       TELEGRAM_HTTP_PORT: "8081"
       TELEGRAM_HTTP_IP_ADDRESS: "0.0.0.0"
