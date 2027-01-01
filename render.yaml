@@ -26,6 +26,8 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: python -m bot.main
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.2"
       - key: BOT_TOKEN
         sync: false
       - key: DATABASE_URL
@@ -47,8 +49,6 @@ services:
         value: "3"
       - key: TMP_DIR
         value: /tmp/bot
-      - key: PYTHON_VERSION
-        value: "3.12.2"
 
 databases:
   - name: video-bot-db
