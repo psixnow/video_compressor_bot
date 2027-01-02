@@ -13,7 +13,7 @@ from aiohttp import web
 
 from bot.config import settings
 from bot.db.base import init_db, session_pool
-from bot.handlers import compress, extract_audio, premium, start
+from bot.handlers import admin, compress, extract_audio, premium, start
 from bot.middlewares.db import DbSessionMiddleware
 
 
@@ -61,6 +61,7 @@ async def main() -> None:
     dp.include_router(compress.router)
     dp.include_router(extract_audio.router)
     dp.include_router(premium.router)
+    dp.include_router(admin.router)
 
     try:
         await bot.delete_webhook(drop_pending_updates=True)
