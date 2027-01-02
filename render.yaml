@@ -11,13 +11,11 @@ services:
       - key: TELEGRAM_API_HASH
         sync: false
       - key: TELEGRAM_LOCAL
-        value: "false"          # включает HTTP-раздачу через Nginx
-      - key: TELEGRAM_HTTP_PORT
-        value: "10000"          # порт, который ожидает Render
-      - key: TELEGRAM_HTTP_IP_ADDRESS
-        value: "0.0.0.0"
+        value: "false"          # включает nginx
       - key: ALLOWED_IPS
-        value: "0.0.0.0/0"      # для теста разрешаем всем; позже можно сузить
+        value: "0.0.0.0/0"      # разрешить всем (для теста)
+      - key: PORT
+        value: "10000"          # Render ждёт порт 10000
 
   - type: web
     name: video-bot
