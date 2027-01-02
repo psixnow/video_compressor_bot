@@ -7,10 +7,16 @@ from aiogram.types import CallbackQuery, FSInputFile, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import settings
-from bot.db.repo import get_or_create_user, has_premium, increment_compressions
+from bot.db.repo import (
+    get_or_create_user,
+    has_premium,
+    increment_compressions,
+    log_usage,
+)
 from bot.keyboards.menus import cancel_menu, target_size_menu
+from bot.services.common import FFmpegError
 from bot.services.limits import check_limit, format_left_text, limit_exceeded_text
-from bot.services.video import FFmpegError, compress_to_size, probe_duration
+from bot.services.video import compress_to_size, probe_duration
 from bot.utils.files import human_size, is_video_document, make_tmp_dir
 
 router = Router()
@@ -149,8 +155,11 @@ async def got_size(
         user = await get_or_create_user(
             session, callback.from_user.id, callback.from_user.username
         )
-        if not has_premium(user):
+        is_unlimited = has_premium(user) or settings.is_admin(user.user_id)
+        if not is_unlimited:
             await increment_compressions(session, user)
+
+        await log_usage(session, callback.from_user.id, "compress")
 
         left_text = format_left_text(user, "compress")
 
