@@ -1,5 +1,5 @@
 services:
-    - type: web
+  - type: web
     name: tg-bot-api
     runtime: image
     plan: free
@@ -11,11 +11,11 @@ services:
       - key: TELEGRAM_API_HASH
         sync: false
       - key: TELEGRAM_LOCAL
-        value: "false"          # включает nginx
+        value: "false"          # ← Включает nginx (прокси-режим)
       - key: ALLOWED_IPS
-        value: "0.0.0.0/0"      # разрешить всем (для теста)
+        value: "0.0.0.0/0"      # ← Разрешает скачивание файлов всем (для теста)
       - key: PORT
-        value: "10000"          # Render ждёт порт 10000
+        value: "8081"           # ← nginx слушает 8081, Render должен это увидеть
 
   - type: web
     name: video-bot
