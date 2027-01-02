@@ -17,9 +17,7 @@ services:
       - key: TELEGRAM_HTTP_IP_ADDRESS
         value: "0.0.0.0"
       - key: ALLOWED_IPS
-        value: "0.0.0.0/0"      # для теста разрешаем всем
-      - key: PORT
-        value: "8081"           # Nginx внутри образа слушает 8081
+        value: "0.0.0.0/0"      # для теста разрешаем всем; позже можно сузить
 
   - type: web
     name: video-bot
