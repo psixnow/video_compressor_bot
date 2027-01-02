@@ -44,7 +44,7 @@ async def main() -> None:
     health_runner = await start_health_server()
 
     session = AiohttpSession(
-        api=TelegramAPIServer.from_base(settings.local_api_url, is_local=True),
+        api=TelegramAPIServer.from_base(settings.local_api_url, is_local=False),
         timeout=3600,
     )
 
