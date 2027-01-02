@@ -1,23 +1,25 @@
 services:
-  - type: web
+    - type: web
     name: tg-bot-api
     runtime: image
     plan: free
     image:
-        url: docker.io/aiogram/telegram-bot-api:latest
+      url: docker.io/thebtf/telegram-files-proxy:latest
     envVars:
       - key: TELEGRAM_API_ID
         sync: false
       - key: TELEGRAM_API_HASH
         sync: false
       - key: TELEGRAM_LOCAL
-        value: "false"          # Включает режим HTTP-раздачи через Nginx
+        value: "false"          # включает HTTP-раздачу через Nginx
       - key: TELEGRAM_HTTP_PORT
-        value: "10000"          # Render требует, чтобы сервис слушал именно этот порт
+        value: "10000"          # порт, который ожидает Render
       - key: TELEGRAM_HTTP_IP_ADDRESS
         value: "0.0.0.0"
       - key: ALLOWED_IPS
-        value: "0.0.0.0/0"  
+        value: "0.0.0.0/0"      # для теста разрешаем всем
+      - key: PORT
+        value: "8081"           # Nginx внутри образа слушает 8081
 
   - type: web
     name: video-bot
