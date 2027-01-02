@@ -8,12 +8,8 @@ from bot.db.repo import has_premium, reset_daily_if_needed
 async def check_limit(
     session: AsyncSession, user: User, kind: str
 ) -> tuple[bool, int]:
-    """
-    Возвращает (разрешено ли, сколько осталось).
-    Если premium — осталось = -1 (безлимит).
-    """
     await reset_daily_if_needed(session, user)
-    if has_premium(user):
+    if has_premium(user) or settings.is_admin(user.user_id):
         return True, -1
 
     if kind == "compress":
@@ -30,6 +26,22 @@ async def check_limit(
     return True, limit - used
 
 
+def format_left_text(user: User, kind: str, left: int | None = None) -> str:
+    if settings.is_admin(user.user_id):
+        return "👑 Админ (безлимит)"
+    if has_premium(user):
+        return "♾ Безлимит (Premium)"
+
+    if left is None:
+        if kind == "compress":
+            left = max(settings.free_daily_compressions - user.daily_compressions, 0)
+        elif kind == "audio":
+            left = max(settings.free_daily_audio - user.daily_audio, 0)
+        else:
+            raise ValueError(f"Unknown kind: {kind}")
+    return str(left)
+
+
 def limit_exceeded_text(kind: str) -> str:
     if kind == "compress":
         return (
@@ -42,23 +54,3 @@ def limit_exceeded_text(kind: str) -> str:
         f"Бесплатно доступно {settings.free_daily_audio} извлечения в день.\n"
         "Лимит обновится завтра. Скоро добавим Premium — без ограничений."
     )
-
-def format_left_text(user: User, kind: str, left: int | None = None) -> str:
-    """
-    Возвращает красивый текст остатка лимита.
-    Для Premium — '♾ Безлимит (Premium)'.
-    Для обычных — число.
-    Если left не передан, считает по текущему user.
-    """
-    if has_premium(user):
-        return "♾ Безлимит (Premium)"
-
-    if left is None:
-        if kind == "compress":
-            left = max(settings.free_daily_compressions - user.daily_compressions, 0)
-        elif kind == "audio":
-            left = max(settings.free_daily_audio - user.daily_audio, 0)
-        else:
-            raise ValueError(f"Unknown kind: {kind}")
-
-    return str(left)
