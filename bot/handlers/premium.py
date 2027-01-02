@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from aiogram import F, Router
 from aiogram.types import (
     CallbackQuery,
@@ -11,7 +9,12 @@ from aiogram.types import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.db.repo import get_or_create_user, has_premium, record_payment_and_activate
+from bot.config import settings
+from bot.db.repo import (
+    get_or_create_user,
+    has_premium,
+    record_payment_and_activate,
+)
 from bot.keyboards.menus import main_menu
 
 router = Router()
@@ -28,15 +31,30 @@ async def show_premium(
     user = await get_or_create_user(
         session, callback.from_user.id, callback.from_user.username
     )
+    is_admin = settings.is_admin(callback.from_user.id)
+
+    if is_admin and not has_premium(user):
+        text = (
+            "👑 <b>Ты администратор</b>\n\n"
+            "У тебя уже есть безлимитный доступ ко всем функциям бота "
+            "без необходимости покупать Premium."
+        )
+        await callback.message.edit_text(text, reply_markup=main_menu(is_admin=True))
+        await callback.answer()
+        return
 
     if has_premium(user):
-        until = user.premium_until.strftime("%d.%m.%Y %H:%M") if user.premium_until else "—"
+        until = (
+            user.premium_until.strftime("%d.%m.%Y %H:%M")
+            if user.premium_until
+            else "—"
+        )
         text = (
             "⭐ <b>У тебя уже активен Premium!</b>\n\n"
             f"Действует до: <b>{until}</b>\n"
             "Сжатие видео и извлечение аудио без ограничений."
         )
-        await callback.message.edit_text(text, reply_markup=main_menu())
+        await callback.message.edit_text(text, reply_markup=main_menu(is_admin=is_admin))
         await callback.answer()
         return
 
@@ -49,13 +67,17 @@ async def show_premium(
         f"Стоимость: <b>{PREMIUM_STARS} Stars</b> за {PREMIUM_DAYS} дней."
     )
 
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text=f"⭐ Купить за {PREMIUM_STARS} Stars",
-            callback_data="buy:premium",
-        )],
-        [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:back")],
-    ])
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=f"⭐ Купить за {PREMIUM_STARS} Stars",
+                    callback_data="buy:premium",
+                )
+            ],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:back")],
+        ]
+    )
 
     await callback.message.edit_text(text, reply_markup=kb)
     await callback.answer()
@@ -66,6 +88,10 @@ async def buy_premium(
     callback: CallbackQuery,
     session: AsyncSession,
 ) -> None:
+    if settings.is_admin(callback.from_user.id):
+        await callback.answer("У тебя безлимит как у админа 👑", show_alert=True)
+        return
+
     user = await get_or_create_user(
         session, callback.from_user.id, callback.from_user.username
     )
@@ -78,7 +104,7 @@ async def buy_premium(
         title=f"Premium на {PREMIUM_DAYS} дней",
         description="Безлимитное сжатие видео и извлечение аудио в MP3.",
         payload=f"premium_{PREMIUM_DAYS}d",
-        provider_token="",          # для XTR всегда пустая строка
+        provider_token="",  # для XTR всегда пустая строка
         currency="XTR",
         prices=[
             LabeledPrice(
@@ -112,15 +138,17 @@ async def successful_payment(
         days=PREMIUM_DAYS,
     )
 
+    is_admin = settings.is_admin(message.from_user.id)
+
     if activated:
         await message.answer(
             "🎉 <b>Оплата прошла успешно!</b>\n\n"
             f"Premium активирован на <b>{PREMIUM_DAYS} дней</b>.\n"
             "Теперь лимиты на сжатие и аудио сняты ♾",
-            reply_markup=main_menu(),
+            reply_markup=main_menu(is_admin=is_admin),
         )
     else:
         await message.answer(
             "Платёж уже был обработан ранее 🙂",
-            reply_markup=main_menu(),
+            reply_markup=main_menu(is_admin=is_admin),
         )
